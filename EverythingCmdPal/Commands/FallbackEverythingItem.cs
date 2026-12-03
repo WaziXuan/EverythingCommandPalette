@@ -124,16 +124,47 @@ internal sealed partial class FallbackSearchController : IDisposable
     }
 }
 
+// CmdPal identifies a top-level/fallback row by its Command.Id. When that is
+// empty it hashes the row's current title, so a fallback whose title changes
+// with every query gets a new id each time and its per-fallback settings
+// ("Include in global results") never stick. Each row therefore keeps one
+// command object with a fixed Id for its whole lifetime.
+internal sealed partial class FallbackOpenCommand : InvokableCommand
+{
+    private (string FullName, bool IsFolder)? _target;
+
+    internal FallbackOpenCommand(string id)
+    {
+        Id = id;
+        Name = Resources.open_file;
+        Icon = new("");
+    }
+
+    internal void SetTarget(string fullName, bool isFolder) => _target = (fullName, isFolder);
+
+    internal void ClearTarget() => _target = null;
+
+    public override CommandResult Invoke() => _target is { } t
+        ? new OpenCommand(t.FullName, t.IsFolder).Invoke()
+        : CommandResult.KeepOpen();
+}
+
 // One file row on the CmdPal home page.
 internal sealed partial class FallbackFileItem : FallbackCommandItem
 {
-    private static readonly NoOpCommand _noOp = new();
     private readonly FallbackSearchController _controller;
+    private readonly FallbackOpenCommand _open;
 
     internal FallbackFileItem(FallbackSearchController controller, int index)
-        : base(_noOp, $"Everything result {index + 1}", $"com.everything.fallback.file.{index}")
+        : this(controller, index, new FallbackOpenCommand($"com.everything.fallback.file.{index}"))
+    {
+    }
+
+    private FallbackFileItem(FallbackSearchController controller, int index, FallbackOpenCommand open)
+        : base(open, $"Everything result {index + 1}", open.Id)
     {
         _controller = controller;
+        _open = open;
         Title = string.Empty;
         Subtitle = string.Empty;
         Icon = Query.DefaultIcon;
@@ -143,7 +174,7 @@ internal sealed partial class FallbackFileItem : FallbackCommandItem
 
     internal void SetResult(Result r, IContextItem[] moreCommands)
     {
-        Command = new OpenCommand(r.FullName, r.IsFolder);
+        _open.SetTarget(r.FullName, r.IsFolder);
         MoreCommands = moreCommands;
         Icon = r.Icon;
         Subtitle = r.FilePath;
@@ -154,21 +185,27 @@ internal sealed partial class FallbackFileItem : FallbackCommandItem
     {
         Title = string.Empty;
         Subtitle = string.Empty;
-        Command = _noOp;
+        _open.ClearTarget();
         MoreCommands = [];
     }
 }
 
 internal sealed partial class FallbackShowMoreItem : FallbackCommandItem, IDisposable
 {
-    private static readonly NoOpCommand _noOp = new();
+    private const string FallbackId = "com.everything.fallback.more";
     private readonly FallbackSearchController _controller;
-    private readonly ResultsPage _resultsPage = new();
+    private readonly ResultsPage _resultsPage;
 
     internal FallbackShowMoreItem(FallbackSearchController controller)
-        : base(_noOp, Resources.top_level_subtitle, "com.everything.fallback.more")
+        : this(controller, new ResultsPage { Id = FallbackId })
+    {
+    }
+
+    private FallbackShowMoreItem(FallbackSearchController controller, ResultsPage page)
+        : base(page, Resources.top_level_subtitle, FallbackId)
     {
         _controller = controller;
+        _resultsPage = page;
         Title = string.Empty;
         Subtitle = string.Empty;
         Icon = Query.DefaultIcon;
@@ -176,19 +213,18 @@ internal sealed partial class FallbackShowMoreItem : FallbackCommandItem, IDispo
 
     public override void UpdateQuery(string query) => _controller.OnUpdateQuery(query);
 
+    // The command stays the results page (stable Id); an empty title hides the row.
     internal void SetQuery(string query, string? diagnostic = null)
     {
         _resultsPage.StageQuery(query);
         Title = $"Search Everything for \"{query}\"";
         Subtitle = diagnostic ?? Resources.top_level_subtitle;
-        Command = _resultsPage;
     }
 
     internal void ClearResult()
     {
         Title = string.Empty;
         Subtitle = string.Empty;
-        Command = _noOp;
     }
 
     public void Dispose()
