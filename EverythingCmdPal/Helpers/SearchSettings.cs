@@ -9,13 +9,13 @@ internal sealed record SearchSettings(
     bool Regex, bool RunAs, bool ShowMore, bool EnableDelete,
     bool CtrlEnterOpenFolder, string Exe, bool EnableSend, string Sendto,
     bool IsEverything14, IReadOnlyDictionary<string, string> Filters,
-    bool ShowResultsWhenEmpty = false)
+    bool ShowResultsWhenEmpty = false, uint HomeRows = 5)
 {
     // Context-menu changes must not clear results or restart native searches.
     internal bool RequiresNewSearchComparedTo(SearchSettings previous) =>
         SortOption != previous.SortOption || Max != previous.Max || Prefix != previous.Prefix ||
         DetailPane != previous.DetailPane || Match != previous.Match || Regex != previous.Regex ||
-        ShowResultsWhenEmpty != previous.ShowResultsWhenEmpty ||
+        ShowResultsWhenEmpty != previous.ShowResultsWhenEmpty || HomeRows != previous.HomeRows ||
         IsEverything14 != previous.IsEverything14 || Filters.Count != previous.Filters.Count ||
         Filters.Any(pair => !previous.Filters.TryGetValue(pair.Key, out var value) || value != pair.Value);
 }

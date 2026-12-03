@@ -34,6 +34,16 @@ namespace EverythingCmdPal.Helpers
             Resources.max_description,
             "10");
 
+        // Number of Everything results listed directly on the CmdPal home page
+        // (fallback rows), like PowerToys Run's global results. 0 = only the
+        // "Search Everything for ..." row.
+        internal const uint MaxHomeRows = 10;
+        private readonly TextSetting _homeRows = new(
+            Namespaced(nameof(HomeRows)),
+            "Home page results",
+            $"How many Everything results to list directly on the Command Palette home page (0-{MaxHomeRows}). 0 shows only the \"Search Everything for\" row. Enable \"Include in global results\" for the Everything fallbacks in CmdPal settings.",
+            "5");
+
         private readonly TextSetting _prefix = new(
             Namespaced(nameof(Prefix)),
             Resources.prefix,
@@ -114,6 +124,7 @@ namespace EverythingCmdPal.Helpers
 
         public int SortOption => int.TryParse(_sortOption.Value, CultureInfo.InvariantCulture, out int sort) && Enum.IsDefined((Sort)sort) ? sort : 14;
         public uint Max => uint.TryParse(_max.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint result) && result > 0 ? result : 10;
+        public uint HomeRows => uint.TryParse(_homeRows.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out uint rows) ? Math.Min(rows, MaxHomeRows) : 5;
         public string Prefix => _prefix.Value ?? string.Empty;
         public bool DetailPane => _detailPane.Value;
         public bool Match => _match.Value;
@@ -156,6 +167,7 @@ namespace EverythingCmdPal.Helpers
 
             Settings.Add(_sortOption);
             Settings.Add(_max);
+            Settings.Add(_homeRows);
             Settings.Add(_prefix);
             Settings.Add(_detailPane);
             Settings.Add(_match);
@@ -200,6 +212,7 @@ namespace EverythingCmdPal.Helpers
                     // mutations occur in a settings callback or on the host UI thread.
                     _sortOption.Value = SortOption.ToString(CultureInfo.InvariantCulture);
                     _max.Value = Max.ToString(CultureInfo.InvariantCulture);
+                    _homeRows.Value = HomeRows.ToString(CultureInfo.InvariantCulture);
                     if (EnableSend && !SendToTemplate.TryParse(Sendto, out _, out _))
                         throw new FormatException("Send to requires an executable,arguments template (for example notepad.exe,$P$).");
                     var next = CaptureSettings();
@@ -230,7 +243,7 @@ namespace EverythingCmdPal.Helpers
             return new SearchSettings(
                 SortOption, Max, Prefix, DetailPane, Match, Regex, RunAs, ShowMore,
                 EnableDelete, CtrlEnterOpenFolder, Exe, EnableSend, Sendto, is1_4,
-                new Dictionary<string, string>(_filters), ShowResultsWhenEmpty);
+                new Dictionary<string, string>(_filters), ShowResultsWhenEmpty, HomeRows);
         }
 
         private readonly Dictionary<string, string> _filters = [];

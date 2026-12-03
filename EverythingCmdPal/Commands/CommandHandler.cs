@@ -11,13 +11,15 @@ namespace EverythingCmdPal.Commands
     {
         // Extensions for adding run as admin context menu item for applications
         private readonly string[] _appExtensions = [".exe", ".bat", ".appref-ms", ".lnk", ".msi", ".ahk", ".ps1", ".cmd"];
-        internal CommandContextItem[] LoadCommands(string fullPath, bool isFolder, ResultsPage page, SearchSettings settings)
+        // page is null for rows shown on the CmdPal home page: there is no
+        // results page to browse into, so Open folder becomes the first action.
+        internal CommandContextItem[] LoadCommands(string fullPath, bool isFolder, ResultsPage? page, SearchSettings settings)
         {
             List<CommandContextItem> items = [];
-            bool ctrlEnterOpenFolder = settings.CtrlEnterOpenFolder;
+            bool ctrlEnterOpenFolder = settings.CtrlEnterOpenFolder || page is null;
 
             string p = $"\"{(isFolder ? fullPath : Path.GetDirectoryName(fullPath))}\\\" ";
-            var browse = new CommandContextItem(new BrowseCommand(p, page))
+            CommandContextItem? browse = page is null ? null : new CommandContextItem(new BrowseCommand(p, page))
             {
                 RequestedShortcut = ctrlEnterOpenFolder
                     ? KeyChordHelpers.FromModifiers(ctrl: true, shift: true, vkey: (int)VirtualKey.Enter)
@@ -32,7 +34,11 @@ namespace EverythingCmdPal.Commands
 
             // Ctrl+Enter belongs to CmdPal's first visible secondary action.
             // Requesting it explicitly is ignored by the host (PowerToys#50843).
-            if (ctrlEnterOpenFolder)
+            if (browse is null)
+            {
+                items.Add(openFolder);
+            }
+            else if (ctrlEnterOpenFolder)
             {
                 items.Add(openFolder);
                 items.Add(browse);

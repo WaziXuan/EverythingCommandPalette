@@ -9,7 +9,7 @@ using Microsoft.CommandPalette.Extensions;
 
 namespace EverythingCmdPal;
 
-[Guid("bc2fb4e5-eadc-4073-a7fd-ae5d44796190")]
+[Guid("fe7f215e-940e-4e80-9c7b-d8e8822b4f6d")]
 public sealed partial class EverythingCmdPal : IExtension, IDisposable
 {
     private readonly ManualResetEvent _extensionDisposedEvent;
