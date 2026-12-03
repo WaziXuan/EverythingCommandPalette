@@ -41,7 +41,7 @@ namespace EverythingCmdPal.Helpers
         private readonly TextSetting _homeRows = new(
             Namespaced(nameof(HomeRows)),
             "Home page results",
-            $"How many Everything results to list directly on the Command Palette home page (0-{MaxHomeRows}). 0 shows only the \"Search Everything for\" row. Enable \"Include in global results\" for the Everything fallbacks in CmdPal settings.",
+            $"How many Everything results to list directly on the Command Palette home page (0-{MaxHomeRows}). 0 shows only the \"Search Everything for\" row. The rows appear in the Fallbacks section, after apps; turn on \"Include in global results\" for them in CmdPal settings to mix them into the main results instead.",
             "5");
 
         private readonly TextSetting _prefix = new(
