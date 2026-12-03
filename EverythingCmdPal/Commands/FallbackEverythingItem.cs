@@ -43,18 +43,32 @@ internal sealed partial class FallbackSearchController : IDisposable
 
     internal IFallbackCommandItem[] FallbackItems => [.. _fileItems, _showMoreItem];
 
+    // CmdPal scores global-result fallbacks right after UpdateQuery returns and
+    // does not re-render when their titles change later, so UpdateQuery blocks
+    // (CmdPal calls it off the UI thread) until this query's rows are published.
+    private static readonly TimeSpan UpdateWait = TimeSpan.FromMilliseconds(1500);
+    private TaskCompletionSource _published = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     internal void OnUpdateQuery(string query)
     {
+        Task wait;
         lock (_sync)
         {
             if (_disposed) return;
             // CmdPal calls UpdateQuery on every fallback row; search once per text.
-            if (query == _query) return;
-            _query = query;
-            // Empty queries also invalidate in-flight work. Clearing the item
-            // directly allows an older search to make it visible again.
-            _worker.Submit(new(query, Query.Settings.Current));
+            if (query != _query)
+            {
+                _query = query;
+                _published.TrySetResult(); // release waiters of the superseded query
+                _published = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                // Empty queries also invalidate in-flight work. Clearing the item
+                // directly allows an older search to make it visible again.
+                _worker.Submit(new(query, Query.Settings.Current));
+            }
+            wait = _published.Task;
         }
+        try { wait.Wait(UpdateWait); }
+        catch (AggregateException) { }
     }
 
     private static async Task<Probe> ProbeAsync(Request request, CancellationToken token)
@@ -95,6 +109,10 @@ internal sealed partial class FallbackSearchController : IDisposable
         }
         if (probe.HasResults) _showMoreItem.SetQuery(probe.Query, probe.Diagnostic);
         else _showMoreItem.ClearResult();
+        lock (_sync)
+        {
+            if (probe.Query == _query) _published.TrySetResult();
+        }
         // Replaced results are not disposed here: published icon streams follow
         // their WinRT reference lifetime (see ResultsPage.NotifyResultsChanged).
     }
@@ -133,16 +151,26 @@ internal sealed partial class FallbackOpenCommand : InvokableCommand
 {
     private (string FullName, bool IsFolder)? _target;
 
+    // CmdPal shows the command name when a row's title is empty, so an unused
+    // row also needs an empty name to stay hidden.
     internal FallbackOpenCommand(string id)
     {
         Id = id;
-        Name = Resources.open_file;
+        Name = string.Empty;
         Icon = new("");
     }
 
-    internal void SetTarget(string fullName, bool isFolder) => _target = (fullName, isFolder);
+    internal void SetTarget(string fullName, bool isFolder)
+    {
+        _target = (fullName, isFolder);
+        Name = Resources.open_file;
+    }
 
-    internal void ClearTarget() => _target = null;
+    internal void ClearTarget()
+    {
+        _target = null;
+        Name = string.Empty;
+    }
 
     public override CommandResult Invoke() => _target is { } t
         ? new OpenCommand(t.FullName, t.IsFolder).Invoke()
@@ -206,6 +234,7 @@ internal sealed partial class FallbackShowMoreItem : FallbackCommandItem, IDispo
     {
         _controller = controller;
         _resultsPage = page;
+        _resultsPage.Name = string.Empty;
         Title = string.Empty;
         Subtitle = string.Empty;
         Icon = Query.DefaultIcon;
@@ -217,6 +246,7 @@ internal sealed partial class FallbackShowMoreItem : FallbackCommandItem, IDispo
     internal void SetQuery(string query, string? diagnostic = null)
     {
         _resultsPage.StageQuery(query);
+        _resultsPage.Name = "Everything";
         Title = $"Search Everything for \"{query}\"";
         Subtitle = diagnostic ?? Resources.top_level_subtitle;
     }
@@ -225,6 +255,7 @@ internal sealed partial class FallbackShowMoreItem : FallbackCommandItem, IDispo
     {
         Title = string.Empty;
         Subtitle = string.Empty;
+        _resultsPage.Name = string.Empty;
     }
 
     public void Dispose()
